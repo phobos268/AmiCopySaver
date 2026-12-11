@@ -1,0 +1,4 @@
+Floppy drive sounds: "Amiga 600 floppy drive sounds" by asie
+https://opengameart.org/content/amiga-600-floppy-drive-sounds
+License: CC0 1.0 (public domain) - https://creativecommons.org/publicdomain/zero/1.0/
+Cut into single steps and seek bursts by Tools/prepare_sounds.py.

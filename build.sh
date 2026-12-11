@@ -20,6 +20,7 @@ done
 lipo -create "$OUT/obj/AmiCopy-arm64" "$OUT/obj/AmiCopy-x86_64" -output "$SAVER/Contents/MacOS/AmiCopy"
 cp Resources/Info.plist "$SAVER/Contents/Info.plist"
 [ -f Resources/thumbnail.png ] && cp Resources/thumbnail*.png "$SAVER/Contents/Resources/"
+cp -R Resources/Sounds "$SAVER/Contents/Resources/"
 codesign --force --deep -s - "$SAVER"
 
 swiftc -O -swift-version 5 Tools/Preview.swift -framework ScreenSaver -framework AppKit -o "$OUT/Preview"
