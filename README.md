@@ -10,6 +10,13 @@ UPPER SIDE / LOWER SIDE (grüne 0 = ok, rote Zahl = Fehler), Lesen / Schreiben /
 Verify in Puffer-Blöcken, gelegentliche Lesefehler mit Retry, Meldungsfeld mit
 der gerade „kopierten“ Datei und Lauftext.
 
+Dazu kommen die Geräusche der Amiga-Laufwerke, komplett synthetisch erzeugt (keine Samples):
+das Klicken der Kopfschritte pro Zylinder, das schnelle Surren beim Zurückfahren des Kopfes
+(3 ms pro Schritt), das typische „Klack-Klack“ eines leeren Laufwerks, das Einrasten der Diskette,
+der Motor mit 300 U/min und Kopf-Retries bei Lesefehlern. Ton an/aus und Lautstärke
+stellst du unter **Optionen…** in den Bildschirmschoner-Einstellungen ein. Bei mehreren
+Bildschirmen spielt nur einer den Ton.
+
 Darunter läuft ein echter Systemmonitor im selben Stil:
 
 | Wert | Quelle |
@@ -36,6 +43,12 @@ und das Testprogramm `build/Preview`.
 ./build/Preview build/AmiCopy.saver
 ```
 
+Nur die Laufwerksgeräusche als WAV-Datei erzeugen:
+
+```bash
+./build/Preview build/AmiCopy.saver --wav floppy.wav 45
+```
+
 ## Installieren
 
 ```bash
@@ -60,6 +73,7 @@ Nach einem Update immer `legacyScreenSaver` beenden, sonst läuft die alte Versi
 
 - `Sources/CopySimulator.swift` – die Kopier-Simulation
 - `Sources/SystemMonitor.swift` – Messwerte
+- `Sources/FloppySound.swift` – Laufwerksgeräusche (Synthesizer, AVAudioEngine)
 - `Sources/AmiCopyView.swift` – ScreenSaverView (480 Zeilen, Pixel-Skalierung, Scanlines)
 - `Sources/Renderer.swift` – das Layout
 - `Sources/SMC.c`, `Sources/SensorBridge.c` – Temperatur-/Lüfterzugriff (SMC, IOHID)

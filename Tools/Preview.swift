@@ -1,5 +1,6 @@
 // Loads AmiCopy.saver. Usage:
 //   Preview <saver> --png out.png [seconds]   render a frame after N simulated seconds
+//   Preview <saver> --wav out.wav [seconds]   render the drive sounds
 //   Preview <saver>                            open a window and run it live
 import AppKit
 import ScreenSaver
@@ -21,6 +22,13 @@ if args.count >= 4, args[2] == "--png" {
     let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds)!
     view.cacheDisplay(in: view.bounds, to: rep)
     try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: args[3]))
+    print("wrote \(args[3])")
+    exit(0)
+}
+
+if args.count >= 4, args[2] == "--wav" {
+    let secs = args.count >= 5 ? Double(args[4]) ?? 30 : 30
+    view.perform(NSSelectorFromString("renderSoundToWAV:seconds:"), with: args[3] as NSString, with: secs as NSNumber)
     print("wrote \(args[3])")
     exit(0)
 }

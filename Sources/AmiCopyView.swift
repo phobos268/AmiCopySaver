@@ -30,6 +30,10 @@ final class AmiCopyView: ScreenSaverView {
     private let monitor = SystemMonitor()
     private var renderer = RetroRenderer()
     private var time: Double = 0
+    private lazy var director = SoundDirector { FloppySoundEngine.shared.post($0) }
+    /// Only one screen plays sound when several displays run the saver.
+    private static weak var soundOwner: AmiCopyView?
+    private var sheet: NSWindow?
 
     override init?(frame: NSRect, isPreview: Bool) {
         super.init(frame: frame, isPreview: isPreview)
@@ -55,20 +59,66 @@ final class AmiCopyView: ScreenSaverView {
     override func startAnimation() {
         super.startAnimation()
         monitor.start()
+        if !isPreview && Prefs.soundEnabled && Self.soundOwner == nil {
+            Self.soundOwner = self
+            FloppySoundEngine.shared.volume = Prefs.volume
+            FloppySoundEngine.shared.start()
+        }
     }
 
     override func stopAnimation() {
         super.stopAnimation()
         monitor.stop()
+        if Self.soundOwner === self {
+            FloppySoundEngine.shared.stop()
+            Self.soundOwner = nil
+        }
     }
 
-    override var hasConfigureSheet: Bool { false }
-    override var configureSheet: NSWindow? { nil }
+    // MARK: Options
+
+    override var hasConfigureSheet: Bool { true }
+    override var configureSheet: NSWindow? {
+        if let sheet { return sheet }
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 170),
+                         styleMask: [.titled], backing: .buffered, defer: true)
+        w.title = "AmiCopy"
+        let v = w.contentView!
+        let title = NSTextField(labelWithString: "Geräusche des Diskettenlaufwerks")
+        title.font = .boldSystemFont(ofSize: 13)
+        title.frame = NSRect(x: 20, y: 128, width: 340, height: 20)
+        let check = NSButton(checkboxWithTitle: "Laufwerksgeräusche abspielen", target: nil, action: nil)
+        check.state = Prefs.soundEnabled ? .on : .off
+        check.frame = NSRect(x: 20, y: 98, width: 340, height: 20)
+        let label = NSTextField(labelWithString: "Lautstärke")
+        label.frame = NSRect(x: 20, y: 66, width: 80, height: 20)
+        let slider = NSSlider(value: Double(Prefs.volume), minValue: 0, maxValue: 1, target: nil, action: nil)
+        slider.frame = NSRect(x: 105, y: 66, width: 255, height: 20)
+        let ok = NSButton(title: "OK", target: self, action: #selector(closeSheet(_:)))
+        ok.keyEquivalent = "\r"
+        ok.frame = NSRect(x: 270, y: 16, width: 90, height: 30)
+        check.identifier = NSUserInterfaceItemIdentifier("sound")
+        slider.identifier = NSUserInterfaceItemIdentifier("volume")
+        [title, check, label, slider, ok].forEach { v.addSubview($0) }
+        sheet = w
+        return w
+    }
+
+    @objc private func closeSheet(_ sender: NSButton) {
+        guard let w = sender.window else { return }
+        for sub in w.contentView?.subviews ?? [] {
+            if sub.identifier?.rawValue == "sound", let b = sub as? NSButton { Prefs.soundEnabled = b.state == .on }
+            if sub.identifier?.rawValue == "volume", let s = sub as? NSSlider { Prefs.volume = Float(s.doubleValue) }
+        }
+        FloppySoundEngine.shared.volume = Prefs.volume
+        if let parent = w.sheetParent { parent.endSheet(w) } else { w.close() }
+    }
 
     override func animateOneFrame() {
         let dt = animationTimeInterval
         time += dt
         sim.step(dt: dt)
+        if Self.soundOwner === self { director.update(sim: sim, dt: dt) }
         needsDisplay = true
     }
 
@@ -77,6 +127,36 @@ final class AmiCopyView: ScreenSaverView {
         monitor.start()
         var t = 0.0
         while t < seconds { sim.step(dt: 1.0 / 30.0); time += 1.0 / 30.0; t += 1.0 / 30.0 }
+    }
+
+    /// Render the drive sounds of a fresh copy run into a 16-bit WAV file (preview tool).
+    @objc func renderSound(toWAV path: NSString, seconds: NSNumber) {
+        let rate = 44_100.0, fps = 30.0
+        let sim = CopySimulator()
+        let synth = FloppySynth(sampleRate: rate)
+        let dir = SoundDirector { synth.trigger($0) }
+        let perFrame = Int(rate / fps)
+        let frames = Int(seconds.doubleValue * fps)
+        var buf = [Float](repeating: 0, count: perFrame)
+        var pcm = Data(capacity: frames * perFrame * 2)
+        for _ in 0..<frames {
+            sim.step(dt: 1 / fps)
+            dir.update(sim: sim, dt: 1 / fps)
+            buf.withUnsafeMutableBufferPointer { synth.render($0.baseAddress!, frames: perFrame, volume: 0.8) }
+            for x in buf {
+                var v = Int16(max(-1, min(1, x)) * 32767).littleEndian
+                withUnsafeBytes(of: &v) { pcm.append(contentsOf: $0) }
+            }
+        }
+        var wav = Data()
+        func u32(_ v: UInt32) { var x = v.littleEndian; withUnsafeBytes(of: &x) { wav.append(contentsOf: $0) } }
+        func u16(_ v: UInt16) { var x = v.littleEndian; withUnsafeBytes(of: &x) { wav.append(contentsOf: $0) } }
+        wav.append(contentsOf: Array("RIFF".utf8)); u32(UInt32(36 + pcm.count))
+        wav.append(contentsOf: Array("WAVEfmt ".utf8)); u32(16); u16(1); u16(1)
+        u32(UInt32(rate)); u32(UInt32(rate) * 2); u16(2); u16(16)
+        wav.append(contentsOf: Array("data".utf8)); u32(UInt32(pcm.count))
+        wav.append(pcm)
+        try? wav.write(to: URL(fileURLWithPath: path as String))
     }
 
     override func draw(_ rect: NSRect) {
@@ -108,6 +188,20 @@ final class AmiCopyView: ScreenSaverView {
             }
             ctx.fill(rects)
         }
+    }
+}
+
+// MARK: - Preferences
+
+enum Prefs {
+    static let defaults: UserDefaults = ScreenSaverDefaults(forModuleWithName: "local.amicopy.screensaver") ?? .standard
+    static var soundEnabled: Bool {
+        get { defaults.object(forKey: "soundEnabled") as? Bool ?? true }
+        set { defaults.set(newValue, forKey: "soundEnabled"); defaults.synchronize() }
+    }
+    static var volume: Float {
+        get { defaults.object(forKey: "soundVolume") as? Float ?? 0.6 }
+        set { defaults.set(newValue, forKey: "soundVolume"); defaults.synchronize() }
     }
 }
 

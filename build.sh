@@ -14,7 +14,7 @@ for ARCH in arm64 x86_64; do
   swiftc -O -swift-version 5 -target "$T" -parse-as-library -module-name AmiCopy \
     -import-objc-header Sources/SensorBridge.h \
     Sources/*.swift "$OUT"/obj/*-"$ARCH".o \
-    -framework ScreenSaver -framework AppKit -framework IOKit -framework CoreFoundation \
+    -framework ScreenSaver -framework AppKit -framework AVFoundation -framework IOKit -framework CoreFoundation \
     -Xlinker -bundle -o "$OUT/obj/AmiCopy-$ARCH"
 done
 lipo -create "$OUT/obj/AmiCopy-arm64" "$OUT/obj/AmiCopy-x86_64" -output "$SAVER/Contents/MacOS/AmiCopy"
